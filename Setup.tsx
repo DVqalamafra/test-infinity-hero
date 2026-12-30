@@ -25,6 +25,7 @@ interface SetupProps {
     onRichModeChange: (val: boolean) => void;
     onLaunch: () => void;
     onOpenComicStrip: () => void;
+    onOpenBook: () => void;
 }
 
 const Footer = () => {
@@ -115,7 +116,7 @@ export const Setup: React.FC<SetupProps> = (props) => {
                             
                             {props.hero ? (
                                 <div className="flex gap-3 items-center mt-1">
-                                     <img src={`data:image/jpeg;base64,${props.hero.base64}`} alt="Hero Preview" className="w-20 h-20 object-cover border-2 border-black shadow-[2px_2px_0px_rgba(0,0,0,0.2)] bg-white rotate-[-2deg]" />
+                                     <img src={props.hero.previewUrl || `data:image/jpeg;base64,${props.hero.base64}`} alt="Hero Preview" referrerPolicy="no-referrer" className="w-20 h-20 object-cover border-2 border-black shadow-[2px_2px_0px_rgba(0,0,0,0.2)] bg-white rotate-[-2deg]" />
                                      <label className="cursor-pointer comic-btn bg-yellow-400 text-black text-sm px-3 py-1 hover:bg-yellow-300 transition-transform active:scale-95 uppercase">
                                          REPLACE
                                          <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && props.onHeroUpload(e.target.files[0])} />
@@ -138,7 +139,7 @@ export const Setup: React.FC<SetupProps> = (props) => {
 
                             {props.friend ? (
                                 <div className="flex gap-3 items-center mt-1">
-                                    <img src={`data:image/jpeg;base64,${props.friend.base64}`} alt="Co-Star Preview" className="w-20 h-20 object-cover border-2 border-black shadow-[2px_2px_0px_rgba(0,0,0,0.2)] bg-white rotate-[2deg]" />
+                                    <img src={props.friend.previewUrl || `data:image/jpeg;base64,${props.friend.base64}`} alt="Co-Star Preview" referrerPolicy="no-referrer" className="w-20 h-20 object-cover border-2 border-black shadow-[2px_2px_0px_rgba(0,0,0,0.2)] bg-white rotate-[2deg]" />
                                     <label className="cursor-pointer comic-btn bg-yellow-400 text-black text-sm px-3 py-1 hover:bg-yellow-300 transition-transform active:scale-95 uppercase">
                                         REPLACE
                                         <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && props.onFriendUpload(e.target.files[0])} />
@@ -200,7 +201,7 @@ export const Setup: React.FC<SetupProps> = (props) => {
                     {props.isTransitioning ? 'LAUNCHING...' : 'START ADVENTURE!'}
                 </button>
 
-                <ComicStripCard onOpen={props.onOpenComicStrip} />
+                <ComicStripCard onOpen={props.onOpenComicStrip} onOpenBook={props.onOpenBook} />
             </div>
           </div>
         </div>

@@ -5,58 +5,95 @@
 
 import React, { useEffect, useState } from 'react';
 import sampleComicStrip from './src/assets/images/sample_comic_strip_1798652823652.jpg';
-import { COMIC_STRIP_HASH, isComicStripHash, buildComicStripPageUrl } from './comicStripRoute';
+import { COMIC_STRIP_HASH, BOOK_HASH, isComicStripHash, buildComicStripPageUrl } from './comicStripRoute';
+import { PRELOADED_COVER_IMAGE_URL } from './preloadedBook';
 
-export { COMIC_STRIP_HASH, isComicStripHash, buildComicStripPageUrl };
+export { COMIC_STRIP_HASH, BOOK_HASH, isComicStripHash, buildComicStripPageUrl };
 export const COMIC_STRIP_IMAGE_URL = sampleComicStrip;
 
 interface ComicStripCardProps {
   onOpen: () => void;
+  onOpenBook: () => void;
 }
 
-export const ComicStripCard: React.FC<ComicStripCardProps> = ({ onOpen }) => {
+export const ComicStripCard: React.FC<ComicStripCardProps> = ({ onOpen, onOpenBook }) => {
   return (
-    <div
-      className="mt-4 bg-blue-50 border-4 border-black p-2.5 flex flex-col sm:flex-row items-center gap-3 shadow-[4px_4px_0px_rgba(0,0,0,0.85)]"
-      dir="rtl"
-    >
-      <a
-        href={COMIC_STRIP_HASH}
-        onClick={(e) => {
-          e.preventDefault();
-          onOpen();
-        }}
-        className="shrink-0 block border-2 border-black overflow-hidden bg-white shadow-[2px_2px_0px_#000] hover:scale-[1.03] transition-transform"
-        aria-label="مشاهده تصویر کمیک استریپ"
-      >
-        <img
-          src={COMIC_STRIP_IMAGE_URL}
-          alt="کمیک استریپ چهارپنلی قهرمان جوان و ربات"
-          referrerPolicy="no-referrer"
-          className="w-32 object-cover block"
-          style={{ height: '72px' }}
-        />
-      </a>
+    <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3" dir="rtl">
+      <div className="bg-amber-50 border-4 border-black p-2.5 flex items-center gap-3 shadow-[4px_4px_0px_rgba(0,0,0,0.85)]">
+        <a
+          href={BOOK_HASH}
+          onClick={(e) => {
+            e.preventDefault();
+            onOpenBook();
+          }}
+          className="shrink-0 block border-2 border-black overflow-hidden bg-neutral-900 shadow-[2px_2px_0px_#000] hover:scale-[1.03] transition-transform"
+          aria-label="ورق زدن کتاب کمیک"
+        >
+          <img
+            src={PRELOADED_COVER_IMAGE_URL}
+            alt="جلد کتاب کمیک Infinite Heroes"
+            referrerPolicy="no-referrer"
+            className="w-12 h-[72px] object-cover block"
+          />
+        </a>
 
-      <div className="flex-1 text-center sm:text-right min-w-0">
-        <div className="font-comic text-sm text-red-600 tracking-wider uppercase leading-none mb-1" dir="ltr">
-          FEATURED COMIC STRIP
+        <div className="flex-1 text-right min-w-0">
+          <div className="font-comic text-xs text-red-600 tracking-wider uppercase leading-none mb-1" dir="ltr">
+            FULL BOOK • 6 PAGES
+          </div>
+          <p className="font-sans text-xs font-bold text-black leading-snug mb-1.5">
+            جلد و تمام صفحات کتاب آماده ورق زدن است
+          </p>
+          <a
+            href={BOOK_HASH}
+            onClick={(e) => {
+              e.preventDefault();
+              onOpenBook();
+            }}
+            className="comic-btn inline-block bg-red-600 text-white text-xs px-3 py-1 hover:bg-red-500 font-sans font-bold tracking-normal whitespace-nowrap"
+          >
+            نمایش و ورق زدن کتاب
+          </a>
         </div>
-        <p className="font-sans text-sm font-bold text-black leading-snug">
-          کمیک استریپ چهارپنلی جدید آماده است!
-        </p>
       </div>
 
-      <a
-        href={COMIC_STRIP_HASH}
-        onClick={(e) => {
-          e.preventDefault();
-          onOpen();
-        }}
-        className="comic-btn shrink-0 bg-yellow-400 text-black text-base px-4 py-2 hover:bg-yellow-300 font-sans font-bold tracking-normal whitespace-nowrap"
-      >
-        نمایش کمیک استریپ
-      </a>
+      <div className="bg-blue-50 border-4 border-black p-2.5 flex items-center gap-3 shadow-[4px_4px_0px_rgba(0,0,0,0.85)]">
+        <a
+          href={COMIC_STRIP_HASH}
+          onClick={(e) => {
+            e.preventDefault();
+            onOpen();
+          }}
+          className="shrink-0 block border-2 border-black overflow-hidden bg-white shadow-[2px_2px_0px_#000] hover:scale-[1.03] transition-transform"
+          aria-label="مشاهده تصویر کمیک استریپ"
+        >
+          <img
+            src={COMIC_STRIP_IMAGE_URL}
+            alt="کمیک استریپ چهارپنلی قهرمان جوان و ربات"
+            referrerPolicy="no-referrer"
+            className="w-28 h-[72px] object-cover block"
+          />
+        </a>
+
+        <div className="flex-1 text-right min-w-0">
+          <div className="font-comic text-xs text-blue-700 tracking-wider uppercase leading-none mb-1" dir="ltr">
+            COMIC STRIP • 16:9
+          </div>
+          <p className="font-sans text-xs font-bold text-black leading-snug mb-1.5">
+            کمیک استریپ چهارپنلی
+          </p>
+          <a
+            href={COMIC_STRIP_HASH}
+            onClick={(e) => {
+              e.preventDefault();
+              onOpen();
+            }}
+            className="comic-btn inline-block bg-yellow-400 text-black text-xs px-3 py-1 hover:bg-yellow-300 font-sans font-bold tracking-normal whitespace-nowrap"
+          >
+            نمایش کمیک استریپ
+          </a>
+        </div>
+      </div>
     </div>
   );
 };

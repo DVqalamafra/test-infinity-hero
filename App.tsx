@@ -12,7 +12,9 @@ import { Setup } from './Setup';
 import { Book } from './Book';
 import { useApiKey } from './useApiKey';
 import { ApiKeyDialog } from './ApiKeyDialog';
-import { ComicStripViewer, COMIC_STRIP_HASH, isComicStripHash } from './ComicStripViewer';
+import { ComicStripViewer, COMIC_STRIP_HASH, BOOK_HASH, isComicStripHash } from './ComicStripViewer';
+import { isBookHash, getSheetCount, getFrontPageIndexForSheet, getSpreadLabel } from './comicStripRoute';
+import { PRELOADED_HERO, PRELOADED_FRIEND, PRELOADED_GENRE, createPreloadedComicFaces } from './preloadedBook';
 
 // --- Constants ---
 const MODEL_V3 = "gemini-3-pro-image-preview";
@@ -23,40 +25,73 @@ const App: React.FC = () => {
   // --- API Key Hook ---
   const { validateApiKey, setShowApiKeyDialog, showApiKeyDialog, handleApiKeyDialogContinue } = useApiKey();
 
-  const [hero, setHeroState] = useState<Persona | null>(null);
-  const [friend, setFriendState] = useState<Persona | null>(null);
-  const [selectedGenre, setSelectedGenre] = useState(GENRES[0]);
+  const [hero, setHeroState] = useState<Persona | null>(PRELOADED_HERO);
+  const [friend, setFriendState] = useState<Persona | null>(PRELOADED_FRIEND);
+  const [selectedGenre, setSelectedGenre] = useState(PRELOADED_GENRE);
   const [selectedLanguage, setSelectedLanguage] = useState(LANGUAGES[0].code);
   const [customPremise, setCustomPremise] = useState("");
   const [storyTone, setStoryTone] = useState(TONES[0]);
   const [richMode, setRichMode] = useState(true);
   
-  const heroRef = useRef<Persona | null>(null);
-  const friendRef = useRef<Persona | null>(null);
+  const heroRef = useRef<Persona | null>(PRELOADED_HERO);
+  const friendRef = useRef<Persona | null>(PRELOADED_FRIEND);
 
   const setHero = (p: Persona | null) => { setHeroState(p); heroRef.current = p; };
   const setFriend = (p: Persona | null) => { setFriendState(p); friendRef.current = p; };
   
-  const [comicFaces, setComicFaces] = useState<ComicFace[]>([]);
+  const [comicFaces, setComicFaces] = useState<ComicFace[]>(() => createPreloadedComicFaces());
   const [currentSheetIndex, setCurrentSheetIndex] = useState(0);
-  const [isStarted, setIsStarted] = useState(false);
+  const [isStarted, setIsStarted] = useState(() =>
+    typeof window !== 'undefined' ? isBookHash(window.location.hash) : false
+  );
+  const [isPreloadedBook, setIsPreloadedBook] = useState(true);
   
   // --- Transition States ---
-  const [showSetup, setShowSetup] = useState(true);
+  const [showSetup, setShowSetup] = useState(() =>
+    typeof window !== 'undefined' ? !isBookHash(window.location.hash) : true
+  );
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [showComicStrip, setShowComicStrip] = useState(() =>
     typeof window !== 'undefined' ? isComicStripHash(window.location.hash) : false
   );
 
   useEffect(() => {
-    const syncFromHash = () => setShowComicStrip(isComicStripHash(window.location.hash));
+    const syncFromHash = () => {
+      const h = window.location.hash;
+      setShowComicStrip(isComicStripHash(h));
+      if (isBookHash(h)) {
+        setIsStarted(true);
+        setShowSetup(false);
+        setIsPreloadedBook(true);
+        if (comicFaces.length === 0) {
+          const faces = createPreloadedComicFaces();
+          setComicFaces(faces);
+          historyRef.current = faces;
+        }
+      }
+    };
     window.addEventListener('hashchange', syncFromHash);
     window.addEventListener('popstate', syncFromHash);
     return () => {
       window.removeEventListener('hashchange', syncFromHash);
       window.removeEventListener('popstate', syncFromHash);
     };
-  }, []);
+  }, [comicFaces.length]);
+
+  const totalSheets = getSheetCount(comicFaces.length);
+
+  useEffect(() => {
+    if (!isStarted || showComicStrip || totalSheets === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') {
+        setCurrentSheetIndex(prev => Math.min(prev + 1, totalSheets));
+      } else if (e.key === 'ArrowLeft') {
+        setCurrentSheetIndex(prev => Math.max(prev - 1, 0));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isStarted, showComicStrip, totalSheets]);
 
   const openComicStrip = () => {
     setShowComicStrip(true);
@@ -72,8 +107,22 @@ const App: React.FC = () => {
     }
   };
 
+  const openPreloadedBook = () => {
+    const faces = createPreloadedComicFaces();
+    setComicFaces(faces);
+    historyRef.current = faces;
+    setIsPreloadedBook(true);
+    setCurrentSheetIndex(0);
+    setIsStarted(true);
+    setShowSetup(false);
+    setIsTransitioning(false);
+    if (window.location.hash !== BOOK_HASH) {
+      window.history.pushState(null, '', BOOK_HASH);
+    }
+  };
+
   const generatingPages = useRef(new Set<number>());
-  const historyRef = useRef<ComicFace[]>([]);
+  const historyRef = useRef<ComicFace[]>(createPreloadedComicFaces());
 
   // --- AI Helpers ---
   // Helper to always get a fresh instance with the selected key
@@ -361,15 +410,40 @@ OUTPUT STRICT JSON ONLY (No markdown formatting):
   }
 
   const launchStory = async () => {
-    // --- API KEY VALIDATION ---
-    const hasKey = await validateApiKey();
-    if (!hasKey) return; // Stop if cancelled or invalid
-    
     if (!heroRef.current) return;
     if (selectedGenre === 'Custom' && !customPremise.trim()) {
         alert("Please enter a custom story premise.");
         return;
     }
+
+    const usingPreloadedCast =
+      heroRef.current.previewUrl === PRELOADED_HERO.previewUrl &&
+      (!friendRef.current || friendRef.current.previewUrl === PRELOADED_FRIEND.previewUrl) &&
+      selectedGenre === PRELOADED_GENRE;
+
+    if (usingPreloadedCast) {
+      setIsTransitioning(true);
+      const faces = createPreloadedComicFaces();
+      setComicFaces(faces);
+      historyRef.current = faces;
+      setIsPreloadedBook(true);
+      setCurrentSheetIndex(0);
+      setTimeout(() => {
+        setIsStarted(true);
+        setShowSetup(false);
+        setIsTransitioning(false);
+        if (window.location.hash !== BOOK_HASH) {
+          window.history.pushState(null, '', BOOK_HASH);
+        }
+      }, 950);
+      return;
+    }
+
+    // --- API KEY VALIDATION ---
+    const hasKey = await validateApiKey();
+    if (!hasKey) return; // Stop if cancelled or invalid
+
+    setIsPreloadedBook(false);
     setIsTransitioning(true);
     
     let availableTones = TONES;
@@ -399,6 +473,7 @@ OUTPUT STRICT JSON ONLY (No markdown formatting):
 
   const handleChoice = async (pageIndex: number, choice: string) => {
       updateFaceState(`page-${pageIndex}`, { resolvedChoice: choice });
+      if (isPreloadedBook) return;
       const maxPage = Math.max(...historyRef.current.map(f => f.pageIndex || 0));
       if (maxPage + 1 <= TOTAL_PAGES) {
           generateBatch(maxPage + 1, BATCH_SIZE);
@@ -408,24 +483,53 @@ OUTPUT STRICT JSON ONLY (No markdown formatting):
   const resetApp = () => {
       setIsStarted(false);
       setShowSetup(true);
-      setComicFaces([]);
       setCurrentSheetIndex(0);
-      historyRef.current = [];
+      const faces = createPreloadedComicFaces();
+      setComicFaces(faces);
+      historyRef.current = faces;
+      setIsPreloadedBook(true);
       generatingPages.current.clear();
-      setHero(null);
-      setFriend(null);
+      setHero(PRELOADED_HERO);
+      setFriend(PRELOADED_FRIEND);
+      setSelectedGenre(PRELOADED_GENRE);
+      if (isBookHash(window.location.hash)) {
+        window.history.pushState(null, '', `${window.location.pathname}${window.location.search}`);
+      }
   };
 
-  const downloadPDF = () => {
+  const loadImageAsDataUrl = (url: string): Promise<string> => {
+    if (url.startsWith('data:')) return Promise.resolve(url);
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('Canvas context unavailable'));
+        ctx.drawImage(img, 0, 0);
+        resolve(canvas.toDataURL('image/jpeg', 0.92));
+      };
+      img.onerror = reject;
+      img.src = url;
+    });
+  };
+
+  const downloadPDF = async () => {
     const PAGE_WIDTH = 480;
     const PAGE_HEIGHT = 720;
     const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: [PAGE_WIDTH, PAGE_HEIGHT] });
     const pagesToPrint = comicFaces.filter(face => face.imageUrl && !face.isLoading).sort((a, b) => (a.pageIndex || 0) - (b.pageIndex || 0));
 
-    pagesToPrint.forEach((face, index) => {
-        if (index > 0) doc.addPage([PAGE_WIDTH, PAGE_HEIGHT], 'portrait');
-        if (face.imageUrl) doc.addImage(face.imageUrl, 'JPEG', 0, 0, PAGE_WIDTH, PAGE_HEIGHT);
-    });
+    for (let index = 0; index < pagesToPrint.length; index++) {
+      const face = pagesToPrint[index];
+      if (!face.imageUrl) continue;
+      if (index > 0) doc.addPage([PAGE_WIDTH, PAGE_HEIGHT], 'portrait');
+      const dataUrl = await loadImageAsDataUrl(face.imageUrl);
+      const format = dataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+      doc.addImage(dataUrl, format, 0, 0, PAGE_WIDTH, PAGE_HEIGHT);
+    }
     doc.save('Infinite-Heroes-Issue.pdf');
   };
 
@@ -438,9 +542,13 @@ OUTPUT STRICT JSON ONLY (No markdown formatting):
 
   const handleSheetClick = (index: number) => {
       if (!isStarted) return;
-      if (index === 0 && currentSheetIndex === 0) return;
-      if (index < currentSheetIndex) setCurrentSheetIndex(index);
-      else if (index === currentSheetIndex && comicFaces.find(f => f.pageIndex === index)?.imageUrl) setCurrentSheetIndex(prev => prev + 1);
+      if (index < currentSheetIndex) {
+          setCurrentSheetIndex(index);
+      } else if (index === currentSheetIndex && index < totalSheets) {
+          const frontPageIndex = getFrontPageIndexForSheet(index);
+          const face = comicFaces.find(f => f.pageIndex === frontPageIndex);
+          if (face?.imageUrl) setCurrentSheetIndex(prev => Math.min(prev + 1, totalSheets));
+      }
   };
 
   return (
@@ -464,6 +572,7 @@ OUTPUT STRICT JSON ONLY (No markdown formatting):
           onRichModeChange={setRichMode}
           onLaunch={launchStory}
           onOpenComicStrip={openComicStrip}
+          onOpenBook={openPreloadedBook}
       />
       
       <ComicStripViewer isOpen={showComicStrip} onClose={closeComicStrip} />
@@ -479,6 +588,43 @@ OUTPUT STRICT JSON ONLY (No markdown formatting):
           onDownload={downloadPDF}
           onReset={resetApp}
       />
+
+      {isStarted && !showSetup && totalSheets > 0 && (
+        <div
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[350] flex items-center gap-2 bg-black/85 border-[3px] border-white/90 px-3 py-2 shadow-[6px_6px_0px_rgba(0,0,0,0.9)]"
+          dir="rtl"
+        >
+          <button
+            type="button"
+            onClick={() => setCurrentSheetIndex(prev => Math.max(prev - 1, 0))}
+            disabled={currentSheetIndex <= 0}
+            className="comic-btn bg-yellow-400 text-black px-3 py-1 text-sm font-sans font-bold tracking-normal hover:bg-yellow-300 disabled:bg-gray-500 disabled:text-gray-200 disabled:cursor-not-allowed"
+          >
+            صفحه قبل
+          </button>
+
+          <span className="text-white font-sans font-bold text-xs md:text-sm px-2 whitespace-nowrap">
+            {getSpreadLabel(currentSheetIndex, totalSheets)} ({currentSheetIndex}/{totalSheets})
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setCurrentSheetIndex(prev => Math.min(prev + 1, totalSheets))}
+            disabled={currentSheetIndex >= totalSheets}
+            className="comic-btn bg-yellow-400 text-black px-3 py-1 text-sm font-sans font-bold tracking-normal hover:bg-yellow-300 disabled:bg-gray-500 disabled:text-gray-200 disabled:cursor-not-allowed"
+          >
+            صفحه بعد
+          </button>
+
+          <button
+            type="button"
+            onClick={resetApp}
+            className="comic-btn bg-blue-500 text-white px-3 py-1 text-sm font-sans font-bold tracking-normal hover:bg-blue-400"
+          >
+            تنظیمات
+          </button>
+        </div>
+      )}
     </div>
   );
 };
